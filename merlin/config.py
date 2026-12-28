@@ -15,7 +15,7 @@ _PATH_KEYS = {
     # ell may hold an inline array instead of a file path (see io.load_array);
     # non-string values are left untouched by the resolution loop below.
     "CLOELIB_SETTINGS": ["covmat", "nz", "ell"],
-    "PCA": ["SVD", "pca_file"],
+    "COMPRESSION": ["SVD", "basis_file"],
     "STORES": ["checkpoint_path", "plots_dir", "csv_logs"],
     "SIMULATION": ["store_path"],
 }
@@ -76,7 +76,7 @@ def populate_train_dir(config, config_path, train_id=None):
     """
     Create (train_id=None) or select (train_id=<int>) a run_dir/train_<N>
     subfolder, and point STORES.checkpoint_path/csv_logs/plots_dir,
-    OBSERVATION.OBS/OBS_CHOLESKY/LFID, and PCA.SVD inside it. Must be called
+    OBSERVATION.OBS/OBS_CHOLESKY/LFID, and COMPRESSION.SVD inside it. Must be called
     after load_config and before any training/observation/plotting call
     that needs those paths.
 
@@ -119,6 +119,6 @@ def populate_train_dir(config, config_path, train_id=None):
         "OBS_CHOLESKY": str(mock_obs_dir / "obs_cholesky.npy"),
         "LFID": str(aux_dir / "Lfid.npy"),
     })
-    config.setdefault("PCA", {})["SVD"] = str(aux_dir / "SVD.npy")
+    config.setdefault("COMPRESSION", {})["SVD"] = str(aux_dir / "SVD.npy")
 
     return train_id

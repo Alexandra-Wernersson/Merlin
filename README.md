@@ -90,7 +90,7 @@ The path `RUN.run_dir` contains what's *shared* across every training run (writt
 │   │   └── obs_cholesky.npy        Cholesky-whitened observation used for inference
 │   └── aux_files/
 │       ├── Lfid.npy                Cholesky factor of the fiducial covariance
-│       └── SVD.npy                 PCA projection matrix
+│       └── SVD.npy                 projection matrix (PCA or MOPED, see COMPRESSION.method)
 ├── train_2/                       a second run — different architecture, scale
 │   └── ...                         cuts, or observation, same simulations
 └── train_<N>/

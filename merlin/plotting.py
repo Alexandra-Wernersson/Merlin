@@ -188,7 +188,7 @@ def plot_corner_mode(config, output_path, smooth=None, bins=None, fiducial_overr
     N_plot = len(param_names)
     marginals = Network._get_marginals(N_plot)
 
-    V_proj = load_array(config["PCA"]["SVD"])
+    V_proj = load_array(config["COMPRESSION"]["SVD"])
     Lfid   = np.load(config["OBSERVATION"]["LFID"])
     if fiducial_override:
         print(f"Evaluating at overridden fiducial: {fiducial_override}")
@@ -395,11 +395,11 @@ def plot_coverage_mode(config, output_path, n_test=1000, n_cols=None):
 
     Slices the raw store down to the last n_test simulations before
     whitening, and reuses the checkpoint's own trained V_proj
-    (recompute_pca forced off) rather than re-deriving PCA.
+    (recompute_basis forced off) rather than re-deriving PCA.
     """
     setup_latex_style()
 
-    V_proj = load_array(config["PCA"]["SVD"])
+    V_proj = load_array(config["COMPRESSION"]["SVD"])
     network = load_network_from_checkpoint(_checkpoint_path(config), V_proj, config)
 
     store = swyft.ZarrStore(config["SIMULATION"]["store_path"]).get_sample_store()
@@ -407,7 +407,7 @@ def plot_coverage_mode(config, output_path, n_test=1000, n_cols=None):
 
     n_test = min(n_test, len(store["z"]))
     store_tail = {k: store[k][-n_test:] for k in store.keys()}
-    coverage_config = {**config, "PCA": {**config["PCA"], "recompute_pca": False}}
+    coverage_config = {**config, "COMPRESSION": {**config["COMPRESSION"], "recompute_basis": False}}
     store_samples, _ = preprocess(store_tail, Lfid, coverage_config)
 
     trainer = swyft.SwyftTrainer(

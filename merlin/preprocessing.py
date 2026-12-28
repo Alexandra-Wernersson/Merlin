@@ -185,44 +185,99 @@ def load_or_precompute_cholesky(store, Lfid, cache_dir):
 
 
 # ============================================================
-# PCA compression
+# Linear compression (PCA or MOPED)
 # ============================================================
 
-def load_or_compute_pca(Cells_chol, config):
+def compute_moped_basis(config, Lfid, keep_idx=None, eps=1e-2):
     """
-    Compute or load the PCA projection matrix, per PCA.recompute_pca:
-    - true: recompute from Cells_chol, save to PCA.SVD.
-    - false + pca_file set: copy that file to PCA.SVD, then load it (reuse
-      another train_<N>'s PCA -- valid only if nothing affecting the basis differs).
-    - false + pca_file unset: load directly from PCA.SVD (must exist).
-    """
-    pca_cfg  = config["PCA"]
-    pca_file = pca_cfg["SVD"]
-    pca_source = pca_cfg.get("pca_file")
-    q        = pca_cfg["q"]
-    var_cut  = pca_cfg["variance_cut"]
+    MOPED projection matrix: an orthonormal basis of the span of the whitened
+    derivatives of the theory vector, at the fiducial point, with respect to
+    every varied parameter (one component per parameter).
 
-    if pca_cfg["recompute_pca"]:
+    Parameters
+    ----------
+    config : dict
+    Lfid : np.ndarray
+        Cholesky factor used to whiten the simulations (already restricted to
+        keep_idx if scale cuts/probe selection are active).
+    keep_idx : np.ndarray or None
+        Data points surviving scale cuts/probe selection.
+    eps : float
+        Finite-difference step, as in fisher.run_fisher.
+
+    Returns
+    -------
+    V_proj : np.ndarray, shape (n_data_kept, n_components)
+    """
+    from .fisher import _finite_difference
+    from .priors import resolve_priors
+    from .simulator import build_simulator
+
+    fiducial, _, _, varied_indices = resolve_priors(config)
+    fiducial = np.array(fiducial, dtype=np.float64)
+    sim = build_simulator(config)
+
+    J = np.stack([_finite_difference(sim, fiducial, i, eps) for i in varied_indices], axis=1)
+    if keep_idx is not None:
+        J = J[keep_idx]
+    J = solve_triangular(Lfid, J, lower=True, check_finite=False)
+
+    # Unit-norm columns, so the rank threshold does not depend on parameter units.
+    norm = np.linalg.norm(J, axis=0)
+    U, s, _ = np.linalg.svd(J / np.where(norm > 0, norm, 1.0), full_matrices=False)
+    return U[:, s > s[0] * 1e-10]
+
+
+def load_or_compute_pca(Cells_chol, config, Lfid=None, keep_idx=None):
+    """
+    Compute or load the projection matrix, per COMPRESSION.recompute_basis:
+    - true: recompute according to COMPRESSION.method ("pca", the default, from
+      Cells_chol; "moped" from theory derivatives, which needs Lfid and
+      keep_idx, see compute_moped_basis), save to COMPRESSION.SVD.
+    - false + basis_file set: copy that file to COMPRESSION.SVD, then load it (reuse
+      another train_<N>'s PCA -- valid only if nothing affecting the basis differs).
+    - false + basis_file unset: load directly from COMPRESSION.SVD (must exist).
+    """
+    comp_cfg  = config["COMPRESSION"]
+    svd_path = comp_cfg["SVD"]
+    basis_source = comp_cfg.get("basis_file")
+    method   = comp_cfg.get("method", "pca")
+
+    if method not in ("pca", "moped"):
+        raise ValueError(f"COMPRESSION.method must be 'pca' or 'moped', got {method!r}")
+
+    if comp_cfg["recompute_basis"] and method == "moped":
+        if Lfid is None:
+            raise ValueError("COMPRESSION.method 'moped' needs the Cholesky factor Lfid")
+        print("Doing MOPED compression...")
+        t0 = time.time()
+        V_proj = compute_moped_basis(config, Lfid, keep_idx)
+        np.save(svd_path, V_proj, allow_pickle=True)
+        print(f"MOPED compression finished in {format_duration(time.time() - t0)}")
+        print(f"MOPED basis stored to {svd_path}")
+    elif comp_cfg["recompute_basis"]:
         print("Doing PCA compression...")
+        q       = comp_cfg["Nmax_pca"]
+        var_cut = comp_cfg["variance_cut_pca"]
         t0 = time.time()
         _, S, V = torch.pca_lowrank(torch.from_numpy(Cells_chol), q=q, center=True)
         V_proj  = V[:, (S / S.sum()) * 100 > var_cut]
         elapsed = time.time() - t0
-        np.save(pca_file, V_proj.numpy(), allow_pickle=True)
+        np.save(svd_path, V_proj.numpy(), allow_pickle=True)
         print(f"PCA compression finished in {format_duration(elapsed)} "
               f"on {Cells_chol.shape[0]} simulations (randomized low-rank SVD, CPU)")
-        print(f"PCA stored to {pca_file}")
-    elif pca_source:
-        if os.path.abspath(pca_source) != os.path.abspath(pca_file):
-            print(f"Copying PCA projection from {pca_source}")
-            shutil.copy(pca_source, pca_file)
+        print(f"PCA stored to {svd_path}")
+    elif basis_source:
+        if os.path.abspath(basis_source) != os.path.abspath(svd_path):
+            print(f"Copying projection basis from {basis_source}")
+            shutil.copy(basis_source, svd_path)
         else:
-            print(f"PCA projection already at {pca_file} (pca_file points to itself)")
+            print(f"Projection basis already at {svd_path} (basis_file points to itself)")
     else:
-        print(f"Loading cached PCA projection from {pca_file}")
+        print(f"Loading cached projection basis from {svd_path}")
 
-    V_proj = np.load(pca_file, allow_pickle=True)
-    print(f"Using {V_proj.shape[1]} PCA components")
+    V_proj = np.load(svd_path, allow_pickle=True)
+    print(f"Using {V_proj.shape[1]} {method.upper()} components")
     return V_proj
 
 
@@ -273,7 +328,7 @@ def preprocess(store, Lfid, config):
         print(f"Kept {len(keep_idx)}/{_n_data(config)} data points after "
               f"scale cuts + probe selection")
 
-    V_proj = load_or_compute_pca(Cells_chol, config)
+    V_proj = load_or_compute_pca(Cells_chol, config, Lfid_use, keep_idx)
 
     samples = {
         "z": store["z"],

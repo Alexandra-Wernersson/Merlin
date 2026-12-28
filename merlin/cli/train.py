@@ -12,6 +12,10 @@ def main():
     from ..train import train
 
     config = load_config(sys.argv[1])
+    if "PCA" in config:
+        sys.exit("The PCA section is now called COMPRESSION (q -> Nmax_pca, "
+                 "variance_cut -> variance_cut_pca, recompute_pca -> recompute_basis, "
+                 "pca_file -> basis_file): please update the config.")
 
     # Every merlin-train run gets its own numbered train_<N>/ subfolder under
     # RUN.run_dir (checkpoint, logs, PCA projection, mock observation, plots)
