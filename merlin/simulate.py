@@ -24,7 +24,7 @@ def _check_growth_consistency(config, run_dir):
     build_simulator reads) match the config that produced the store's
     existing rows, saved at run_dir/config.yaml -- growing with different
     settings would silently mix incompatible simulations. NETWORK/TRAINING/
-    PCA/PLOTTING vary independently per train_<N> and are skipped.
+    COMPRESSION/PLOTTING vary independently per train_<N> and are skipped.
     """
     from .config import load_config
 

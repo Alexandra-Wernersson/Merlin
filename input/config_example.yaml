@@ -268,15 +268,21 @@ ANALYSIS_VARIANTS:
   train_on_data: 3x2pt
 
 
-PCA:
-  # false -> reuse a cached basis: PCA.SVD if already present, or copied in
-  # from another train_<N>'s SVD.npy if pca_file is set.
-  recompute_pca: true
-  # Only used when recompute_pca is false: another train_<N>'s SVD.npy to
+COMPRESSION:
+  # Linear compression applied to the whitened data before the neural compression:
+  #   pca   -> principal components of the simulations (uses Nmax_pca, variance_cut_pca)
+  #   moped -> derivatives of the theory vector at the fiducial point, one
+  #            component per varied parameter (Nmax_pca, variance_cut_pca are ignored)
+  # Ignored when recompute_basis is false (the cached basis is used as is).
+  method: pca
+  # false -> reuse a cached basis: COMPRESSION.SVD if already present, or copied in
+  # from another train_<N>'s SVD.npy if basis_file is set.
+  recompute_basis: true
+  # Only used when recompute_basis is false: another train_<N>'s SVD.npy to
   # reuse; leave unset to load this train_<N>'s own (must already exist).
-  # pca_file: /path/to/output/run_name/train_<N>/aux_files/SVD.npy
-  q: 500          # max number of components kept
-  variance_cut: 0.001   # min percent variance a component must explain to be kept
+  # basis_file: /path/to/output/run_name/train_<N>/aux_files/SVD.npy
+  Nmax_pca: 500             # max number of components kept
+  variance_cut_pca: 0.001   # min percent variance a component must explain to be kept
 
 
 NETWORK:
